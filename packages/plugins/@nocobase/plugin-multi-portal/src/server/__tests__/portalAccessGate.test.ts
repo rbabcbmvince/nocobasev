@@ -59,7 +59,9 @@ describe('Portal access gate for roles:check', () => {
     app = await createPortalAccessGateMockServer();
     await app.db.sync();
 
-    await app.db.getRepository('multiPortals').destroy({ filterByTk: '__default_portal__' });
+    await app.db
+      .getRepository('multiPortals')
+      .destroy({ filterByTk: ['__default_portal__', '__default_admin__', '__default_mobile__'] });
     const portalRepository = app.db.getRepository('multiPortals');
     await portalRepository.create({
       values: {
@@ -218,6 +220,29 @@ describe('Portal access gate for roles:check', () => {
       role: 'portal-gate-allowed',
       roles: ['portal-gate-allowed'],
     });
+  });
+
+  it('checks granted Portal access with an existence query', async () => {
+    const repository = app.db.getRepository('rolesMultiPortals');
+    const findOneSpy = vi.spyOn(repository, 'findOne');
+    const countSpy = vi.spyOn(repository, 'count');
+
+    try {
+      const response = await allowedAgent.get('/roles:check').set('X-Portal', 'portal-access-gate');
+
+      expect(response.status).toBe(200);
+      expect(findOneSpy).toHaveBeenCalledWith({
+        fields: ['id'],
+        filter: {
+          roleName: ['portal-gate-allowed'],
+          multiPortalUid: 'portal-access-gate',
+        },
+      });
+      expect(countSpy).not.toHaveBeenCalled();
+    } finally {
+      findOneSpy.mockRestore();
+      countSpy.mockRestore();
+    }
   });
 
   it('applies the same access gate to AI Portals', async () => {
